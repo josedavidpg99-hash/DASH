@@ -249,6 +249,25 @@ nav {
 #toast.show { transform: translateY(0); opacity: 1; }
 #toast.err { background: var(--red); }
 
+
+/* BUILDING / HEATMAP / ALERTS EXTENSIONS */
+.metric-grid-4 { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:16px; }
+.mini-kpi { background:var(--s2); border:1px solid var(--border); border-radius:9px; padding:14px; }
+.mini-kpi .lbl { font-family:'IBM Plex Mono', monospace; font-size:9px; text-transform:uppercase; letter-spacing:1px; color:var(--muted); margin-bottom:7px; }
+.mini-kpi .val { font-family:'IBM Plex Mono', monospace; font-size:22px; font-weight:700; }
+.bld-detail-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:20px; }
+.heatmap-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(118px,1fr)); gap:10px; }
+.heat-cell { border:1px solid var(--border); border-radius:10px; padding:12px; background:#fff; position:relative; overflow:hidden; }
+.heat-cell::before { content:''; position:absolute; inset:0; opacity:.18; background:var(--heat); pointer-events:none; }
+.heat-rack { position:relative; font-family:'IBM Plex Mono',monospace; font-size:13px; font-weight:700; color:var(--text); }
+.heat-meta { position:relative; font-family:'IBM Plex Mono',monospace; font-size:10px; color:var(--muted); margin-top:5px; line-height:1.45; }
+.flag-row-high { background:rgba(239,68,68,.08); }
+.flag-row-mid { background:rgba(245,158,11,.08); }
+.flag-badge { font-family:'IBM Plex Mono',monospace; font-size:10px; font-weight:600; padding:3px 7px; border-radius:99px; }
+.flag-red { background:rgba(239,68,68,.12); color:#dc2626; }
+.flag-amber { background:rgba(245,158,11,.12); color:#d97706; }
+@media(max-width:1100px){ .metric-grid-4,.bld-detail-grid{grid-template-columns:1fr;} }
+
 @media(max-width:1100px){
   .kpi-grid{grid-template-columns:repeat(3,1fr);}
   .charts2,.top-grid,.table2{grid-template-columns:1fr;}
@@ -280,6 +299,10 @@ nav {
     <button class="nav-tab active" onclick="goPage('overview',this)">Overview</button>
     <button class="nav-tab" onclick="goPage('rankings',this)">Rankings</button>
     <button class="nav-tab" onclick="goPage('racks',this)">Racks</button>
+    <button class="nav-tab" onclick="goPage('buildings',this)">Buildings</button>
+    <button class="nav-tab" onclick="goPage('heatmap',this)">Rack Heatmap</button>
+    <button class="nav-tab" onclick="goPage('trends',this)">Trends</button>
+    <button class="nav-tab" onclick="goPage('alerts',this)">Alerts</button>
     <button class="nav-tab" onclick="goPage('log',this)">Full Log</button>
     <button class="nav-tab" onclick="goPage('upload',this)">Upload Data</button>
   </div>
@@ -291,7 +314,7 @@ nav {
       <button class="bld-btn" onclick="setBld('L1',this)">L1</button>
       <button class="bld-btn" onclick="setBld('L2',this)">L2</button>
     </div>
-    <button class="upload-btn" onclick="goPage('upload',document.querySelectorAll('.nav-tab')[4])">
+    <button class="upload-btn" onclick="goPage('upload',document.querySelector('.nav-tab[onclick*=\"upload\"]'))">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
       Upload Excel
     </button>
@@ -519,6 +542,61 @@ nav {
   </div>
 </div>
 
+
+<!-- ===== BUILDINGS PAGE ===== -->
+<div class="page" id="page-buildings">
+  <div class="section-label">Building Detailed Analysis</div>
+  <div class="rack-controls"><select class="sel" id="buildingDetailSel" onchange="renderBuildingsPage()"><option value="">All Buildings</option></select></div>
+  <div class="metric-grid-4">
+    <div class="mini-kpi"><div class="lbl">Counts</div><div class="val" id="bldMCounts">—</div></div>
+    <div class="mini-kpi"><div class="lbl">Avg Accuracy</div><div class="val" id="bldMAcc">—</div></div>
+    <div class="mini-kpi"><div class="lbl">Unaccounted</div><div class="val" id="bldMUnac">—</div></div>
+    <div class="mini-kpi"><div class="lbl">Moved</div><div class="val" id="bldMMoved">—</div></div>
+  </div>
+  <div class="bld-detail-grid">
+    <div class="card"><div class="card-head"><span class="card-title">Accuracy Trend by Building</span></div><div style="height:250px"><canvas id="buildingTrendChart"></canvas></div></div>
+    <div class="card"><div class="card-head"><span class="card-title">Building Comparison</span></div><div style="height:250px"><canvas id="buildingCompareChart"></canvas></div></div>
+  </div>
+  <div class="card"><div class="card-head"><span class="card-title">Building Metrics Table</span><span class="card-badge">Accuracy / Unaccounted / Movement</span></div>
+    <table class="dtable"><thead><tr><th>Building</th><th>Counts</th><th>Reported</th><th>Counted</th><th>Unaccounted</th><th>Moved</th><th>Accuracy</th><th>Worst Rack/Item</th></tr></thead><tbody id="buildingDetailTb"></tbody></table>
+  </div>
+</div>
+
+<!-- ===== HEATMAP PAGE ===== -->
+<div class="page" id="page-heatmap">
+  <div class="section-label">Rack Problem Heatmap</div>
+  <div class="card"><div class="rack-controls">
+    <select class="sel" id="heatBldSel" onchange="renderHeatmap()"><option value="">All Buildings</option></select>
+    <select class="sel" id="heatMetricSel" onchange="renderHeatmap()"><option value="problem">Problem Score</option><option value="acc">Low Accuracy</option><option value="unac">Unaccounted</option><option value="moved">Moved</option></select>
+    <span class="card-badge">Darker = more attention needed</span>
+  </div><div class="heatmap-grid" id="heatmapGrid"></div></div>
+</div>
+
+<!-- ===== TRENDS PAGE ===== -->
+<div class="page" id="page-trends">
+  <div class="section-label">Weekly Progress by Employee</div>
+  <div class="card"><div class="rack-controls">
+    <select class="sel" id="trendEmpSel" onchange="renderTrends()"><option value="">All Employees</option></select>
+    <select class="sel" id="trendMetricSel" onchange="renderTrends()"><option value="Accuracy %">Accuracy %</option><option value="LPs Counted">LPs Counted</option><option value="Unaccounted for">Unaccounted</option><option value="Moved">Moved</option></select>
+  </div><div style="height:330px"><canvas id="weeklyTrendChart"></canvas></div></div>
+</div>
+
+<!-- ===== ALERTS PAGE ===== -->
+<div class="page" id="page-alerts">
+  <div class="section-label">Alerts / Flags</div>
+  <div class="metric-grid-4">
+    <div class="mini-kpi"><div class="lbl">Total Flags</div><div class="val" id="flagTotal">—</div></div>
+    <div class="mini-kpi"><div class="lbl">Accuracy &lt; 70%</div><div class="val" id="flagLowAcc">—</div></div>
+    <div class="mini-kpi"><div class="lbl">High Unaccounted</div><div class="val" id="flagHighUnac">—</div></div>
+    <div class="mini-kpi"><div class="lbl">High Moved</div><div class="val" id="flagHighMoved">—</div></div>
+  </div>
+  <div class="card"><div class="log-controls">
+    <input type="text" class="log-search" id="alertSearch" placeholder="Search employee, building, rack, log…" oninput="renderAlerts()">
+    <select class="sel" id="alertTypeSel" onchange="renderAlerts()"><option value="">All Flag Types</option><option value="lowacc">Accuracy &lt; 70%</option><option value="unac">High Unaccounted</option><option value="moved">High Moved</option></select>
+    <span class="card-badge">Threshold: unaccounted ≥ 5 or moved ≥ 15</span>
+  </div><div class="log-table-wrap"><table class="log-table"><thead><tr><th>Date</th><th>Log No.</th><th>Employee</th><th>Building</th><th>Rack / Item</th><th>Accuracy</th><th>Unaccounted</th><th>Moved</th><th>Flag</th></tr></thead><tbody id="alertTb"></tbody></table></div></div>
+</div>
+
 <!-- ===== UPLOAD PAGE ===== -->
 <div class="page" id="page-upload">
   <div class="section-label">Upload New Excel File</div>
@@ -576,6 +654,10 @@ function goPage(id,btn) {
   if(btn) btn.classList.add('active');
   if(id==='rankings') renderRankings();
   if(id==='racks') renderRacks();
+  if(id==='buildings') renderBuildingsPage();
+  if(id==='heatmap') renderHeatmap();
+  if(id==='trends') renderTrends();
+  if(id==='alerts') renderAlerts();
   if(id==='log') renderLog();
 }
 function setBld(val,btn) {
@@ -870,6 +952,32 @@ function renderPag(infoId,ctrlId,cur,pages,total,goFn) {
   document.getElementById(ctrlId).innerHTML=h;
 }
 
+
+// ─── BUILDING ANALYSIS / HEATMAP / TRENDS / ALERTS ───────────────
+function groupBy(arr, keyFn) { const m={}; arr.forEach(x=>{ const k=keyFn(x)||'—'; (m[k]||(m[k]=[])).push(x); }); return m; }
+function statRows(rows) { return {count:rows.length, rep:sum(rows.map(r=>r['LPs Reported']||0)), cnt:sum(rows.map(r=>r['LPs Counted']||0)), unac:sum(rows.map(r=>r['Unaccounted for']||0)), moved:sum(rows.map(r=>r.Moved||0)), acc:avg(rows.filter(r=>r['Accuracy %']!=null).map(r=>r['Accuracy %']))}; }
+function buildingStats(rows=getFiltered()) { return Object.entries(groupBy(rows,r=>r.Building)).map(([name,rs])=>({name,rows:rs,...statRows(rs)})).sort((a,b)=>b.acc-a.acc); }
+function renderBuildingsPage() {
+  const sel=document.getElementById('buildingDetailSel'); if(!sel)return;
+  if(sel.options.length<=1) sel.innerHTML='<option value="">All Buildings</option>'+[...new Set(DATA.map(r=>r.Building))].sort().map(b=>`<option>${b}</option>`).join('');
+  const rows=sel.value ? DATA.filter(r=>r.Building===sel.value) : getFiltered(); const st=statRows(rows);
+  document.getElementById('bldMCounts').textContent=st.count.toLocaleString(); document.getElementById('bldMAcc').textContent=st.acc.toFixed(1)+'%'; document.getElementById('bldMUnac').textContent=st.unac.toLocaleString(); document.getElementById('bldMMoved').textContent=st.moved.toLocaleString();
+  const bStats=buildingStats(rows);
+  document.getElementById('buildingDetailTb').innerHTML=bStats.map(b=>{ const worst=[...b.rows].filter(r=>r['Accuracy %']!=null).sort((a,c)=>(a['Accuracy %']||0)-(c['Accuracy %']||0))[0]; const c=BLD_COLORS[b.name]||'#94a3b8'; return `<tr><td class="primary"><span class="dot" style="background:${c}"></span>${b.name}</td><td class="mono">${b.count}</td><td class="mono">${b.rep.toLocaleString()}</td><td class="mono">${b.cnt.toLocaleString()}</td><td class="mono">${b.unac.toLocaleString()}</td><td class="mono">${b.moved.toLocaleString()}</td><td><div class="abar"><div class="abar-bg"><div class="abar-fill" style="width:${Math.min(100,b.acc)}%;background:${accColor(b.acc)}"></div></div><span class="abar-txt">${b.acc.toFixed(1)}%</span></div></td><td class="mono">${worst?fmtRackItem(worst)+' · '+worst['Accuracy %'].toFixed(1)+'%':'—'}</td></tr>`; }).join('');
+  const byDate=groupBy(rows,r=>r.Date), dates=Object.keys(byDate).sort(), buildings=sel.value?[sel.value]:[...new Set(rows.map(r=>r.Building))].sort();
+  const datasets=buildings.map(b=>({label:b,data:dates.map(d=>avg(byDate[d].filter(r=>r.Building===b&&r['Accuracy %']!=null).map(r=>r['Accuracy %']))||null),borderColor:BLD_COLORS[b]||'#94a3b8',backgroundColor:(BLD_COLORS[b]||'#94a3b8')+'22',tension:.35,spanGaps:true}));
+  drawLine('buildingTrendChart','buildingTrend',dates,datasets,'Accuracy %'); drawSimpleBar('buildingCompareChart','buildingCompare',bStats.map(b=>b.name),bStats.map(b=>+b.acc.toFixed(1)),bStats.map(b=>BLD_COLORS[b.name]||'#94a3b8'));
+}
+function rackProblemStats(rows=getFiltered()) { return Object.entries(groupBy(rows,r=>`${r.Building}||${fmtRackItem(r)}`)).map(([key,rs])=>{ const [bld,label]=key.split('||'), st=statRows(rs); return {bld,label,rows:rs,problem:(100-st.acc)+(st.unac*2)+(st.moved*.35),...st}; }).sort((a,b)=>b.problem-a.problem); }
+function renderHeatmap() { const bld=document.getElementById('heatBldSel'); if(!bld)return; if(bld.options.length<=1) bld.innerHTML='<option value="">All Buildings</option>'+[...new Set(DATA.map(r=>r.Building))].sort().map(b=>`<option>${b}</option>`).join(''); const metric=document.getElementById('heatMetricSel').value; const rows=(bld.value?DATA.filter(r=>r.Building===bld.value):getFiltered()); const stats=rackProblemStats(rows); const max=Math.max(...stats.map(s=>metric==='acc'?100-s.acc:metric==='unac'?s.unac:metric==='moved'?s.moved:s.problem),1); document.getElementById('heatmapGrid').innerHTML=stats.map(s=>{ const val=metric==='acc'?100-s.acc:metric==='unac'?s.unac:metric==='moved'?s.moved:s.problem; const intensity=val/max; const color=intensity>.66?'#dc2626':intensity>.33?'#d97706':'#059669'; return `<div class="heat-cell" style="--heat:${color}"><div class="heat-rack">${s.label}</div><div class="heat-meta"><b>${s.bld}</b><br>Acc: ${s.acc.toFixed(1)}%<br>Unac: ${s.unac} · Moved: ${s.moved}<br>Counts: ${s.count}</div></div>`; }).join('') || '<div class="heat-meta">No data.</div>'; }
+function weekKey(dateStr) { const d=new Date(dateStr+'T00:00:00'); const day=(d.getDay()+6)%7; d.setDate(d.getDate()-day); return d.toISOString().slice(5,10).replace('-','/'); }
+function renderTrends() { const empSel=document.getElementById('trendEmpSel'); if(!empSel)return; if(empSel.options.length<=1) empSel.innerHTML='<option value="">All Employees</option>'+[...new Set(DATA.map(r=>r.Employee.trim()))].sort().map(e=>`<option>${e}</option>`).join(''); const emp=empSel.value, metric=document.getElementById('trendMetricSel').value; const rows=(emp?DATA.filter(r=>r.Employee.trim()===emp):getFiltered()); const weeks=[...new Set(rows.map(r=>weekKey(r.Date)))].sort(); const emps=emp?[emp]:[...new Set(rows.map(r=>r.Employee.trim()))].sort(); const datasets=emps.map(e=>({label:e,data:weeks.map(w=>{ const rs=rows.filter(r=>r.Employee.trim()===e&&weekKey(r.Date)===w); return metric==='Accuracy %'?avg(rs.filter(r=>r[metric]!=null).map(r=>r[metric]))||null:sum(rs.map(r=>r[metric]||0)); }),borderColor:empColor(e),backgroundColor:empColor(e)+'22',tension:.35,spanGaps:true})); drawLine('weeklyTrendChart','weeklyTrend',weeks,datasets,metric); }
+function flagRows() { return DATA.map(r=>{ const flags=[]; if((r['Accuracy %']??100)<70) flags.push('lowacc'); if((r['Unaccounted for']||0)>=5) flags.push('unac'); if((r.Moved||0)>=15) flags.push('moved'); return {...r,_flags:flags}; }).filter(r=>r._flags.length); }
+function renderAlerts() { const q=(document.getElementById('alertSearch')?.value||'').toLowerCase(), type=document.getElementById('alertTypeSel')?.value||''; const all=flagRows(); let rows=all.filter(r=>(!type||r._flags.includes(type))&&(!q||[r['Log Number'],r.Employee,r.Building,fmtRackItem(r),r.Date].some(v=>String(v||'').toLowerCase().includes(q)))); document.getElementById('flagTotal').textContent=all.length; document.getElementById('flagLowAcc').textContent=all.filter(r=>r._flags.includes('lowacc')).length; document.getElementById('flagHighUnac').textContent=all.filter(r=>r._flags.includes('unac')).length; document.getElementById('flagHighMoved').textContent=all.filter(r=>r._flags.includes('moved')).length; rows.sort((a,b)=>(a['Accuracy %']??100)-(b['Accuracy %']??100)||(b['Unaccounted for']||0)-(a['Unaccounted for']||0)); const labels={lowacc:'Accuracy < 70%',unac:'High Unaccounted',moved:'High Moved'}; document.getElementById('alertTb').innerHTML=rows.map(r=>{ const severe=r._flags.includes('lowacc')?'flag-row-high':'flag-row-mid', c=empColor(r.Employee); return `<tr class="${severe}"><td class="mono">${r.Date}</td><td class="mono" style="color:#2563eb">${r['Log Number']}</td><td style="font-weight:600"><span class="emp-av" style="background:${c}22;color:${c}">${initials(r.Employee)}</span>${r.Employee}</td><td>${r.Building}</td><td class="mono">${fmtRackItem(r)}</td><td><span class="pill ${pillCls(r['Accuracy %']||0)}">${(r['Accuracy %']??0).toFixed(1)}%</span></td><td class="mono">${r['Unaccounted for']??'—'}</td><td class="mono">${r.Moved??'—'}</td><td>${r._flags.map(f=>`<span class="flag-badge ${f==='lowacc'?'flag-red':'flag-amber'}">${labels[f]}</span>`).join(' ')}</td></tr>`; }).join('') || '<tr><td colspan="9">No alerts found.</td></tr>'; }
+function drawLine(canvasId,key,labels,datasets,label) { const el=document.getElementById(canvasId); if(!el)return; const ctx=el.getContext('2d'); if(charts[key])charts[key].destroy(); charts[key]=new Chart(ctx,{type:'line',data:{labels,datasets},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#334155',font:{family:'IBM Plex Mono',size:10}}},tooltip:{backgroundColor:'#111827'}},scales:{x:{grid:{display:false},ticks:{color:'#475569',font:{family:'IBM Plex Mono',size:10}}},y:{grid:{color:'rgba(30,45,71,.35)'},ticks:{color:'#475569',font:{family:'IBM Plex Mono',size:10}},title:{display:true,text:label,color:'#64748b'}}}}}); }
+function drawSimpleBar(canvasId,key,labels,data,colors) { const el=document.getElementById(canvasId); if(!el)return; const ctx=el.getContext('2d'); if(charts[key])charts[key].destroy(); charts[key]=new Chart(ctx,{type:'bar',data:{labels,datasets:[{data,backgroundColor:colors.map(c=>c+'88'),borderColor:colors,borderWidth:1.5,borderRadius:4}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{grid:{display:false},ticks:{color:'#475569',font:{family:'IBM Plex Mono',size:10}}},y:{grid:{color:'rgba(30,45,71,.35)'},ticks:{color:'#475569',font:{family:'IBM Plex Mono',size:10},callback:v=>v+'%'},min:0,max:105}}}});
+}
+
 // ─── UPLOAD ──────────────────────────────────────────────────────
 function handleDragOver(e) { e.preventDefault(); document.getElementById('dropZone').classList.add('drag'); }
 function handleDragLeave() { document.getElementById('dropZone').classList.remove('drag'); }
@@ -979,11 +1087,11 @@ function populateFilters() {
   const blds=[...new Set(DATA.map(r=>r.Building))].sort();
   const dates=[...new Set(DATA.map(r=>r.Date))].sort();
 
-  ['rackEmpSel','logEmpSel'].forEach(id=>{
+  ['rackEmpSel','logEmpSel','trendEmpSel'].forEach(id=>{
     const el=document.getElementById(id);
     el.innerHTML='<option value="">All Employees</option>'+emps.map(e=>`<option>${e}</option>`).join('');
   });
-  ['logBldSel'].forEach(id=>{
+  ['logBldSel','heatBldSel','buildingDetailSel'].forEach(id=>{
     const el=document.getElementById(id);
     el.innerHTML='<option value="">All Buildings</option>'+blds.map(b=>`<option>${b}</option>`).join('');
   });
@@ -996,6 +1104,10 @@ populateFilters();
 render();
 renderRacks();
 renderLog();
+renderBuildingsPage();
+renderHeatmap();
+renderTrends();
+renderAlerts();
 </script>
 </body>
 </html>
